@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Gdy Collatz kasuje cyfry</title>
+<style>
+:root{color-scheme:light dark;--paper:#faf8f2;--ink:#172e3c;--hint:#475e69;--line:#c3d6d1;--teal:#086958;--soft:#dfefe8;--box:white;--on:#fff;--warn:#a14723}
+@media(prefers-color-scheme:dark){:root{--paper:#111d23;--ink:#ecf0f0;--hint:#b0c1c6;--line:#38535b;--teal:#98e9ca;--soft:#173e37;--box:#192a31;--on:#152523;--warn:#ffbe8e}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(94%,820px);margin:clamp(1rem,4vw,3rem) auto;padding-bottom:2em}
+h1{font:600 clamp(1.7rem,5vw,2.7rem)/1.13 Georgia,serif;margin:.5em 0 .25em}
+h2{font-size:1.04rem;margin:0 0 .6em}
+p{margin:.5rem 0 1rem}
+.top,.row,.controls,.btns,.figures{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center}
+.top{justify-content:space-between;color:var(--teal);font:600 .8rem/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em;border-bottom:1px solid var(--teal);padding:.6rem 0}
+.card{background:var(--box);border:1px solid var(--line);border-radius:16px;padding:clamp(.85rem,3vw,1.5rem);margin-top:1rem}
+input,select,button{background:var(--box);color:var(--ink);font:inherit;min-height:44px;border:1px solid var(--line);border-radius:9px;padding:.5rem .85rem;min-width:0}
+input[type=text],select{width:100%;margin-top:4px}
+button{cursor:pointer;font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+button:not(:disabled):hover{border-color:var(--teal)}
+button[aria-pressed=true],#next{color:var(--on);background:var(--teal);border-color:var(--teal)}
+:focus-visible{outline:3px solid var(--warn);outline-offset:3px}
+.controls{margin:1rem 0;align-items:end}
+.controls label{flex:1 1 11em;min-width:0;font-weight:500}
+.controls label:first-child{flex-grow:2}
+label.row{min-height:44px}
+input[type=checkbox]{width:1.2em;height:1.2em;min-height:0;accent-color:var(--teal)}
+small,.hint{color:var(--hint);font-size:.92em}
+#error{color:var(--warn)}
+#tiles{display:flex;flex-wrap:wrap;gap:.3em;margin:.4em 0 1em}
+#tiles span{font:600 1.15rem/1.4 ui-monospace,monospace;min-width:2.1em;padding:.35em;text-align:center;background:var(--soft);border-radius:.4em}
+#tiles .active{color:var(--on);background:var(--teal);text-decoration:underline;text-underline-offset:4px}
+#tiles .gone{color:var(--hint);background:transparent;text-decoration:line-through}
+#code,.math{font:500 1.06rem/1.5 ui-monospace,monospace;overflow-wrap:anywhere;white-space:pre-wrap}
+#code{font-size:1.28rem;font-weight:600;margin:.24em 0 .85em}
+#decoded{color:var(--teal);white-space:pre-wrap;overflow-wrap:anywhere}
+.figures{gap:1em;justify-content:space-between;margin:.7em 0}
+#bar{display:block;width:100%;accent-color:var(--teal);height:.55rem;margin:0 0 1em}
+#details{padding:.75em;background:var(--soft);border-radius:.5em;margin:.8em 0}
+details{border-top:1px solid var(--line);margin-top:1em;padding-top:.7em}
+summary{cursor:pointer;font-weight:600;min-height:40px}
+footer{color:var(--hint);font-size:.9em;margin:1.2em 0}
+@media(max-width:450px){.controls label{flex-basis:100%}.btns button{flex-grow:1}}
+</style>
+<main>
+<header class="top"><span>3x + 1 · Laboratorium</span><span>Offline</span></header>
+<h1>Gdy Collatz kasuje cyfry</h1>
+<p>W każdym bloku wykonujemy jedno 3x + 1 i dzielimy przez dwa aż do kolejnej liczby nieparzystej. Z zapisu znika ostatnia cyfra.</p>
+<div class="row" role="group" aria-label="Rodzaj danych">
+  <button type="button" id="numbers" aria-pressed="true">Liczba</button>
+  <button type="button" id="words" aria-pressed="false">Tekst</button>
+</div>
+<div class="controls">
+  <label><span id="label">Liczba dziesiętna</span><input id="value" type="text" value="47" autocomplete="off" spellcheck="false" inputmode="numeric" maxlength="24"></label>
+  <label id="basebox">Podstawa zapisu<select id="base"></select></label>
+</div>
+<div id="variants">
+  <label class="row"><input type="checkbox" id="desc">Wartość kodu musi maleć po każdym bloku</label>
+</div>
+<div id="samples" class="row" hidden>
+  <button type="button" data-word="AI">AI</button><button type="button" data-word="IA">IA</button>
+  <button type="button" data-word="ANIA">ANIA</button><button type="button" data-word="XD">XD</button><button type="button" data-word="47">47</button>
+</div>
+<small id="hint">Do 24 cyfr. W podstawach powyżej 10 każdy kafelek nadal oznacza jedną cyfrę.</small>
+<div id="error" role="alert" hidden></div>
+<section class="card" id="panel" aria-label="Przebieg">
+  <div aria-live="polite">
+    <h2 id="stage"></h2>
+    <div id="tiles"></div>
+    <p id="decoded" hidden></p>
+    <div class="hint" id="codeLabel">Aktualny kod</div>
+    <div id="code"></div>
+    <div class="figures"><span id="spent"></span><span class="hint" id="remaining"></span></div>
+    <progress id="bar" max="1" value="0" aria-label="Wykonane zwykłe kroki"></progress>
+    <div id="details" class="math"></div>
+  </div>
+  <div class="btns">
+    <button id="prev" type="button">Cofnij</button>
+    <button id="next" type="button">Usuń cyfrę</button>
+    <button id="start" type="button">Od początku</button>
+  </div>
+  <details><summary>Wszystkie zwykłe kroki następnego bloku</summary><div id="trace" class="math"></div></details>
+</section>
+<p id="metric" class="hint"></p>
+<footer>Wartość początkowa to kod, czyli inna liczba niż wiadomość. Koniec w 1 wynika z konstrukcji kodu. Wszystkie obliczenia są lokalne. Przy zamknięciu plik nie zapisuje wyników.</footer>
+</main>
+<script>
+"use strict";
+// Czyste funkcje arytmetyczne. Wartości Collatza pozostają liczbami BigInt.
+function prepare(raw, textMode, b, down) {
+  const digits=[];
+  if (textMode) {
+    b=4; down=false;
+    const bytes=new TextEncoder().encode(raw);
+    if(bytes.length>24) throw Error("Wpisz do 24 bajtów UTF-8.");
+    for(const byte of bytes) for(const shift of [6,4,2,0]) digits.push((byte>>shift)&3);
+    digits.reverse();
+    digits.unshift(1);
+  } else {
+    if(!/^[0-9]{1,24}$/.test(raw)) throw Error("Wpisz od 1 do 24 cyfr dziesiętnych.");
+    let n=BigInt(raw);
+    while(n>0n){digits.unshift(Number(n%BigInt(b))); n/=BigInt(b);}
+  }
+  const cap=3*b+b%2+Number(down);
+  let y=1n, n=0n;
+  for(const d of digits) {
+    let pos=y===1n?1:0, chosen=null;
+    for(let e=1;e<=cap;e++) {
+      const t=(y<<BigInt(e))-1n;
+      if(t%3n!==0n || t%9n===0n || t===3n || (down && t<=3n*y)) continue;
+      if(pos===d){chosen=t/3n;break;}
+      pos++;
+    }
+    if(chosen===null) throw Error("Brak gałęzi dla tej cyfry.");
+    y=chosen;
+    n=n*BigInt(b)+BigInt(d);
+  }
+  const rows=[];
+  let cost=0;
+  while(y!==1n && rows.length<digits.length){
+    const x=y;
+    y=3n*x+1n;
+    let e=0;
+    while(y%2n===0n){y/=2n;e++;}
+    let d=y===1n?1:0;
+    for(let i=1+Number(down);i<e;i++){
+      const r=Number((y<<BigInt(i))%9n);
+      if((r===4||r===7) && !(y===1n&&i===2)) d++;
+    }
+    if(d!==Number(n%BigInt(b)) || e>cap || (down&&x<=y)) throw Error("Odczyt nie zgadza się z zapisem.");
+    rows.push({x,y,n,e,d,cost});
+    cost+=e+1; n/=BigInt(b);
+  }
+  if(y!==1n || n!==0n || rows.length!==digits.length) throw Error("Niezgodny koniec.");
+  rows.push({x:1n,n:0n,cost});
+  return {digits,rows,cost,cap,b};
+}
+
+function readText(rows,i){
+  const bytes=[];
+  const count=Math.min(i,rows.length-2);
+  for(let k=0;k+3<count;k+=4)
+    bytes.push(64*rows[k].d+16*rows[k+1].d+4*rows[k+2].d+rows[k+3].d);
+  return new TextDecoder("utf-8",{ignoreBOM:true}).decode(new Uint8Array(bytes),{stream:true});
+}
+
+const elem=id=>document.getElementById(id);
+const fmt=x=>x.toLocaleString("pl-PL");
+let data, index=0, textMode=false;
+let lastNumber="47", lastWord="AI";
+for(let b=2;b<=60;b++) elem("base").add(new Option(String(b),String(b)));
+elem("base").value="4";
+
+function draw(){
+  const {digits,rows,cost,cap,b}=data;
+  const r=rows[index], count=digits.length, done=index===count, left=count-index;
+  elem("stage").textContent="Podstawa "+b+" · usunięto "+index+" z "+count+" cyfr";
+  const tiles=elem("tiles");
+  tiles.replaceChildren();
+  if(done) tiles.append("0");
+  digits.forEach((v,j)=>{
+    const span=document.createElement("span");
+    span.textContent=String(v);
+    span.className=j>=left?"gone":j===left-1?"active":"";
+    tiles.append(span);
+  });
+  elem("decoded").hidden=!textMode;
+  if(textMode) elem("decoded").textContent="Odczytane znaki „"+readText(rows,index)+"”"+(done?" · koniec":"");
+  elem("codeLabel").textContent=textMode?"Aktualny kod":"Kod liczby "+fmt(r.n);
+  elem("code").textContent=fmt(r.x);
+  elem("spent").textContent="Zwykłe kroki  "+r.cost+" / "+cost;
+  elem("remaining").textContent="Pozostało  "+(cost-r.cost);
+  elem("bar").max=cost||1;
+  elem("bar").value=cost?r.cost:1;
+  elem("prev").disabled=elem("start").disabled=!index;
+  elem("next").disabled=done;
+  elem("next").textContent=done?"Koniec":textMode&&left===1?"Usuń znacznik":"Usuń cyfrę "+r.d;
+  elem("details").textContent=done?"Osiągnięto 1. Kod zera.":"(3 × "+fmt(r.x)+" + 1) / 2^"+r.e+" = "+fmt(r.y);
+  elem("trace").parentElement.hidden=done;
+  if(!done){
+    let x=r.x;
+    const parts=[fmt(x),fmt(x=3n*x+1n)];
+    for(let j=0;j<r.e;j++) parts.push(fmt(x/=2n));
+    elem("trace").textContent=parts.join(" → ");
+  }
+  const ratio=((cap+1)/Math.log2(b)).toLocaleString("pl-PL",{minimumFractionDigits:2,maximumFractionDigits:2});
+  elem("metric").textContent="Gwarancja dla tej podstawy i wariantu · najwyżej "+(cap+1)+" kroków na blok, czyli "+ratio+" w przeliczeniu na bit. Licznik powyżej pokazuje rzeczywisty koszt tego przykładu.";
+}
+function build(){
+  try {
+    data=prepare(elem("value").value,textMode,Number(elem("base").value),elem("desc").checked);
+    index=0;
+    elem("error").hidden=true;
+    elem("panel").hidden=elem("metric").hidden=false;
+    draw();
+  } catch(e) {
+    elem("error").textContent=e.message;
+    elem("error").hidden=false;
+    elem("panel").hidden=elem("metric").hidden=true;
+  }
+}
+function mode(text){
+  if(textMode===text)return;
+  if(textMode)lastWord=elem("value").value;
+  else lastNumber=elem("value").value;
+  textMode=text;
+  elem("value").value=text?lastWord:lastNumber;
+  elem("value").inputMode=text?"text":"numeric";
+  elem("label").textContent=text?"Wiadomość UTF-8":"Liczba dziesiętna";
+  elem("numbers").setAttribute("aria-pressed",String(!text));
+  elem("words").setAttribute("aria-pressed",String(text));
+  elem("variants").hidden=elem("basebox").hidden=text;
+  elem("samples").hidden=!text;
+  elem("hint").textContent=text?"Do 24 bajtów UTF-8. Cztery cyfry na bajt i końcowy znacznik 1. Nowy znak pojawi się po odczytaniu wszystkich jego bajtów.":"Do 24 cyfr. W podstawach powyżej 10 każdy kafelek nadal oznacza jedną cyfrę.";
+  build();
+}
+elem("numbers").onclick=()=>mode(false);
+elem("words").onclick=()=>mode(true);
+elem("value").oninput=elem("base").onchange=elem("desc").onchange=build;
+elem("next").onclick=()=>{if(index<data.digits.length){index++;draw();}};
+elem("prev").onclick=()=>{if(index>0){index--;draw();}};
+elem("start").onclick=()=>{index=0;draw();};
+for(const el of document.querySelectorAll("[data-word]")){
+  el.onclick=()=>{elem("value").value=el.dataset.word;build();};
+}
+build();
+</script>
+</html>
